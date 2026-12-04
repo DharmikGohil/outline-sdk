@@ -128,3 +128,42 @@ func TestMakeConfigErrorSignature(t *testing.T) {
 		require.Equal(t, `{psiphon: {SponsorId: longlonglonglonglonglonglonglonglonglonglonglonglonglongl…`, signature)
 	})
 }
+
+func TestNormalizeTestDomain(t *testing.T) {
+	testCases := []struct {
+		name   string
+		domain string
+		want   string
+	}{
+		{name: "IDN", domain: "grüße.de", want: "xn--gre-6ka8l.de."},
+		{name: "fully-qualified IDN", domain: "grüße.de.", want: "xn--gre-6ka8l.de."},
+		{name: "IDN in every label", domain: "例え.テスト", want: "xn--r8jz45g.xn--zckzah."},
+		{name: "mixed labels", domain: "www.bücher.example", want: "www.xn--bcher-kva.example."},
+		{name: "A-labels", domain: "xn--gre-6ka8l.de", want: "xn--gre-6ka8l.de."},
+		{name: "ASCII", domain: "www.example.com", want: "www.example.com."},
+		{name: "fully-qualified ASCII", domain: "www.example.com.", want: "www.example.com."},
+		// ASCII names are passed through as they are, even if they are not valid IDNA labels.
+		{name: "ASCII upper case", domain: "WWW.Example.COM", want: "WWW.Example.COM."},
+		{name: "ASCII hyphens", domain: "r3---sn-abc.googlevideo.com", want: "r3---sn-abc.googlevideo.com."},
+		{name: "ASCII underscore", domain: "_dmarc.example.com", want: "_dmarc.example.com."},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := normalizeTestDomain(tc.domain)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestNormalizeTestDomain_InvalidIDN(t *testing.T) {
+	// U+2260 (≠) is disallowed in domain names.
+	_, err := normalizeTestDomain("a≠b.example")
+	require.ErrorContains(t, err, `invalid test domain "a≠b.example"`)
+}
+
+func TestNewDialer_InvalidTestDomain(t *testing.T) {
+	finder := &finder{}
+	_, err := finder.NewDialer(context.Background(), []string{"www.example.com", "a≠b.example"}, []byte(`{"dns": [{"system": {}}], "tls": [""]}`))
+	require.ErrorContains(t, err, `invalid test domain "a≠b.example"`)
+}

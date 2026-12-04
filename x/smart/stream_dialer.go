@@ -672,10 +672,14 @@ func (f *finder) NewDialer(ctx context.Context, testDomains []string, configByte
 		return nil, err
 	}
 
-	// Make domain fully-qualified to prevent confusing domain search.
+	// Make domain fully-qualified to prevent confusing domain search,
+	// and convert internationalized domain names to their ASCII form.
 	testDomains = append(make([]string, 0, len(testDomains)), testDomains...)
 	for di, domain := range testDomains {
-		testDomains[di] = makeFullyQualified(domain)
+		testDomains[di], err = normalizeTestDomain(domain)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Fast resume the winning strategy from the cache

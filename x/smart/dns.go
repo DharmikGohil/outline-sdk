@@ -22,9 +22,11 @@ import (
 	"net"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.getoutline.org/sdk/dns"
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/net/idna"
 )
 
 // makeFullyQualified makes the domain fully-qualified, ending on a dot (".").
@@ -35,6 +37,24 @@ func makeFullyQualified(domain string) string {
 		return domain
 	}
 	return domain + "."
+}
+
+// normalizeTestDomain returns the fully-qualified form of the test domain that goes on the wire.
+// Internationalized domain names are converted to their ASCII form (A-labels), because the
+// TLS SNI and DNS questions must not carry the Unicode form. Names that are already ASCII
+// are not validated or changed, other than being made fully-qualified.
+func normalizeTestDomain(domain string) (string, error) {
+	for i := 0; i < len(domain); i++ {
+		if domain[i] >= utf8.RuneSelf {
+			ascii, err := idna.Lookup.ToASCII(domain)
+			if err != nil {
+				return "", fmt.Errorf("invalid test domain %q: %w", domain, err)
+			}
+			domain = ascii
+			break
+		}
+	}
+	return makeFullyQualified(domain), nil
 }
 
 // mixCase randomizes the case of the domain letters.
